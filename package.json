@@ -4,6 +4,15 @@
   "description": "GLM Coding Plan quota panel for DeepSeek Harness: multi-account usage meters and one-click account switching",
   "type": "module",
   "license": "MIT",
+  "author": "wuyan19",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/wuyan19/dsh-plugin-zquota.git"
+  },
+  "bugs": {
+    "url": "https://github.com/wuyan19/dsh-plugin-zquota/issues"
+  },
+  "homepage": "https://github.com/wuyan19/dsh-plugin-zquota#readme",
   "main": "src/host.js",
   "exports": {
     ".": "./src/host.js",
