@@ -16,7 +16,10 @@ DeepSeek Harness 的智谱 GLM Coding Plan 账号面板插件：多账号额度�
 
 ```sh
 # 一条命令安装并自动挂载（package.json 声明 dsh.bundle.patch，
-# 安装后 dsh 自动把本插件加入 bundles 层）
+# 安装后 dsh 自动把本插件加入 bundles 层）—— npm 源（推荐）
+npx @deepseek-ai/dsh plugin --profile web add dsh-plugin-zquota
+
+# 或从 GitHub 安装
 npx @deepseek-ai/dsh plugin --profile web add github:wuyan19/dsh-plugin-zquota
 
 # 刷新浏览器页面；若面板未出现，重启 dsh web

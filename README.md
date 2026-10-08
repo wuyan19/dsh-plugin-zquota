@@ -16,7 +16,10 @@ Prerequisites: Node.js (`npx` pulls the dsh CLI automatically; no global install
 
 ```sh
 # One command installs and auto-mounts (package.json declares dsh.bundle.patch;
-# dsh adds this plugin to the bundles layer on install)
+# dsh adds this plugin to the bundles layer on install) — from npm (recommended)
+npx @deepseek-ai/dsh plugin --profile web add dsh-plugin-zquota
+
+# Or install from GitHub
 npx @deepseek-ai/dsh plugin --profile web add github:wuyan19/dsh-plugin-zquota
 
 # Refresh the browser page; if the panel does not appear, restart dsh web
