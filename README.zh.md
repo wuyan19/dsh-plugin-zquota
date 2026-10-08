@@ -66,7 +66,7 @@ npm test
 
 | 半侧 | 入口 | 职责 |
 |---|---|---|
-| Host | `src/host.js`（`exports "."`，纯 ESM 零构建） | API Key 凭据存取、Node fetch 配额查询（不经沙箱）、状态文件维护（`$DSH_HOME/zquota-state.json`）、模型路由自动补齐（`ctx.settings.mutate` 路径编辑，只补缺失不覆盖）、`webServer` 前缀路由 `/zquota-api` 提供 JSON API |
+| Host | `src/host.js`（`exports "."`，纯 ESM 零构建） | API Key 凭据存取、Node fetch 配额查询（不经沙箱）、状态文件维护（`$DSH_HOME/zquota-state.json`）、模型路由自动补齐（`ctx.configEditor` 路径编辑 + `ctx.agentDefaultModel.saveSelection`，只补缺失不覆盖；适配 DSH 0.2 移除 `ctx.settings.get` 的变更）、`webServer` 前缀路由 `/zquota-api` 提供 JSON API |
 | Client | `lib/client.js`（`exports "./client"`，闭包工厂 bundle） | `settings.section` 设置页 UI，同源 `fetch` 调用 `/zquota-api` |
 
 `package.json` 的 `dsh.client` 声明让 web 外壳发现并服务该 bundle（`/plugins/dsh-plugin-zquota/client.js`）。

@@ -67,7 +67,7 @@ One npm package carries both halves (isomorphic to first-party plugins):
 
 | Half | Entry | Responsibilities |
 |---|---|---|
-| Host | `src/host.js` (`exports "."`, plain ESM, zero build) | API-key credential access, Node-fetch quota queries (sandbox-free), state-file maintenance (`$DSH_HOME/zquota-state.json`), model-route auto-provisioning (`ctx.settings.mutate` path edits — fill what's missing, never overwrite), JSON API over the `webServer` prefix route `/zquota-api` |
+| Host | `src/host.js` (`exports "."`, plain ESM, zero build) | API-key credential access, Node-fetch quota queries (sandbox-free), state-file maintenance (`$DSH_HOME/zquota-state.json`), model-route auto-provisioning (`ctx.configEditor` path edits plus `ctx.agentDefaultModel.saveSelection` — fill what's missing, never overwrite; adapts to DSH 0.2 removing `ctx.settings.get`), JSON API over the `webServer` prefix route `/zquota-api` |
 | Client | `lib/client.js` (`exports "./client"`, closure-factory bundle) | the `settings.section` page UI, talking to `/zquota-api` via same-origin `fetch` |
 
 The `dsh.client` declaration in `package.json` lets the web shell discover and serve the bundle (`/plugins/dsh-plugin-zquota/client.js`).

@@ -12,12 +12,12 @@
  * - 「设为当前」= 写该端点的凭据引用（国内版 ZAI_CODING_CN_API_KEY /
  *   国际版 ZAI_API_KEY），llm-pi-ai 每请求重新解析凭据，下一次模型请求
  *   即生效，无需重启；国内版/国际版账号各走各的路由与凭据
- * - 模型路由自动补齐：activate 同时经 ctx.settings 补齐该端点的 llm-pi-ai
- *   路由（国内版 zai-coding-cn / 国际版 zai；apiKeyEnv / glm-5.3 模型项，
- *   端点由 pi-ai 内置目录默认提供，不写 baseURL）与 agent-default-model
- *   默认模型，只补缺失字段、绝不覆盖用户显式配置 —— 全新安装（未配置任何
- *   供应商）也能一键完成「配置 API Key、模型、上下文窗口、最大输出
- *   Token」并直接可用
+ * - 模型路由自动补齐（适配 DSH 0.2 settings 面投影：ctx.settings 不再有
+ *   get()，且 mutate 只放行 volatile 字段）：activate 同时经 ctx.configEditor
+ *   补齐 llm-pi-ai 条目的 providers 路由（国内版 zai-coding-cn / 国际版
+ *   zai；apiKeyEnv / glm-5.3 模型项，端点由 pi-ai 内置目录默认提供，不写
+ *   baseURL），默认模型经 ctx.agentDefaultModel.saveSelection 写入——
+ *   只补缺失字段、绝不覆盖用户显式配置
  * - 浏览器半通过 webServer 前缀路由 /zquota-api 以同源 JSON API 通信
  *   （静态包没有动态插件的包私有 RPC 通道，同源 fetch 是等价替代）
  */
@@ -27,16 +27,15 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { env } from 'node:process'
 
-export const inject = ['credentials', 'webServer', 'settings']
+export const inject = ['credentials', 'webServer', 'agentDefaultModel', 'configEditor']
 
 const ENDPOINTS = { cn: 'https://open.bigmodel.cn', intl: 'https://api.z.ai' }
 const API_PREFIX = '/zquota-api'
 const CLIENT_HEADER = 'x-zquota-client'
 const LOOPBACK_HOST = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i
 
-/** 模型路由补齐所写的两个 settings 命名空间。 */
+/** llm-pi-ai 组合条目在 configEditor 里的条目 id（与 profile patch 行 id 一致）。 */
 const NS_PI_AI = 'llm-pi-ai'
-const NS_DEFAULT_MODEL = 'agent-default-model'
 /**
  * 每个端点对应的模型路由事实。两条路由（zai-coding-cn / zai）pi-ai 内置
  * 目录都已收录：端点/协议由目录默认提供，任何情况下都不写 baseURL（写死
@@ -108,6 +107,17 @@ function idFromKey (key) {
 /** 值是否为普通对象（settings 分节的合法形状；数组与 null 不算）。 */
 function isPlainObject (v) {
   return v !== null && typeof v === 'object' && !Array.isArray(v)
+}
+
+/**
+ * 把一条 {op:'set', path, value} 路径编辑应用到普通对象上（不可变式重建，
+ * 与 dsh-settings 的 applyPathOp 同语义；本插件只产出 set 操作）。
+ */
+function applyPathOp (value, op) {
+  if (op.path.length === 0) return op.value
+  const [head, ...rest] = op.path
+  const child = isPlainObject(value) ? value[head] : undefined
+  return Object.assign({}, value, { [head]: applyPathOp(isPlainObject(child) ? child : {}, { op: 'set', path: rest, value: op.value }) })
 }
 
 /**
@@ -249,8 +259,13 @@ export function apply (ctx) {
    * 徽章）。返回 null 表示不在。
    */
   function activeGlRoute () {
-    const adm = ctx.settings.get(NS_DEFAULT_MODEL)
-    const provider = isPlainObject(adm) ? String(adm.provider || '') : ''
+    // 默认模型选择经 agentDefaultModel 服务读取（DSH 0.2 的 ctx.settings
+    // 已没有 get()；该服务是官方 saveSelection/currentSelection 入口）
+    let provider = ''
+    try {
+      const sel = ctx.agentDefaultModel.currentSelection()
+      provider = isPlainObject(sel) ? String(sel.provider || '') : ''
+    } catch (e) { provider = '' }
     for (const facts of Object.values(ROUTES)) {
       if (isRouteOrVisionTwin(provider, facts.route)) return facts
     }
@@ -393,28 +408,57 @@ export function apply (ctx) {
   }
 
   /**
-   * 模型路由自动补齐：经 ctx.settings 把该端点的路由（cn → zai-coding-cn，
-   * intl → zai）与默认模型补到可用（计划由 planRouteProvision 纯函数给出）。
-   * settings.mutate 从「分节当前存储值」出发应用路径编辑，因此不会覆盖并发
-   * 修改，也绝不会删除任何已有字段（另一端点的路由是 providers 下的兄弟
-   * 键，路径编辑天然不碰）。补齐失败不影响凭据切换结果 —— error 由前端提示。
+   * 模型路由自动补齐（DSH 0.2 适配）：
+   * - llm-pi-ai 的 providers 路由经 ctx.configEditor 直接编辑该组合条目的
+   *   配置覆盖层 —— 与官方 settings 表单的落点相同（profile patch 行），
+   *   但不受 settings.mutate 的 volatile 字段限制；路径编辑只补缺失、
+   *   不覆盖用户显式配置，另一端点的路由是 providers 下的兄弟键，天然不碰
+   * - 默认模型经 ctx.agentDefaultModel.saveSelection 写入（官方入口，
+   *   自行落 agent-default-model 条目并处理无 settings 服务的组合）
+   * 补齐失败不影响凭据切换结果 —— error 由前端提示。
    */
   async function provisionRoute (endpoint) {
     const facts = ROUTES[endpoint === 'intl' ? 'intl' : 'cn']
-    const plan = planRouteProvision(ctx.settings.get(NS_PI_AI), ctx.settings.get(NS_DEFAULT_MODEL), endpoint)
-    // 按命名空间划分：路由补齐都在 providers/ 下，默认模型是根路径整节写
-    const providerOps = plan.ops.filter(op => op.path[0] === 'providers')
-    const defaultsOps = plan.ops.filter(op => op.path.length === 0)
     const errors = []
-    if (providerOps.length > 0) {
-      try { await ctx.settings.mutate(NS_PI_AI, providerOps) } catch (e) { errors.push(String((e && e.message) || e)) }
+    let providerNotes = []
+    let defaultsNotes = []
+
+    // ── llm-pi-ai providers 路由 ──
+    try {
+      const row = ctx.configEditor.configuration().find(r => r.entry?.options?.id === NS_PI_AI)
+      if (row === undefined) throw new Error(`no configurable plugin entry "${NS_PI_AI}"`)
+      const selection = ctx.agentDefaultModel.currentSelection()
+      const admSection = isPlainObject(selection) ? { provider: selection.provider, model: selection.model } : undefined
+      const plan = planRouteProvision(isPlainObject(row.override) ? row.override : undefined, admSection, endpoint)
+      const providerOps = plan.ops.filter(op => op.path[0] === 'providers')
+      const defaultsOps = plan.ops.filter(op => op.path.length === 0)
+      providerNotes = plan.notes.filter(n => n !== 'defaults-switched' && n !== 'defaults-model')
+      defaultsNotes = plan.notes.filter(n => n === 'defaults-switched' || n === 'defaults-model')
+      if (providerOps.length > 0) {
+        await ctx.configEditor.edit(row.entry, (current) => {
+          let next = isPlainObject(current) ? current : {}
+          for (const op of providerOps) next = applyPathOp(next, op)
+          return next
+        })
+      }
+      if (defaultsOps.length > 0) {
+        const root = defaultsOps.find(op => op.path.length === 0)
+        if (root !== undefined) {
+          await ctx.agentDefaultModel.saveSelection(root.value)
+        } else {
+          const modelOp = plan.ops.find(op => op.path.length === 1 && op.path[0] === 'model')
+          if (modelOp !== undefined) {
+            await ctx.agentDefaultModel.saveSelection({ provider: admSection?.provider ?? facts.route, model: modelOp.value })
+          }
+        }
+      }
+    } catch (e) {
+      errors.push(String((e && e.message) || e))
     }
-    if (defaultsOps.length > 0) {
-      try { await ctx.settings.mutate(NS_DEFAULT_MODEL, defaultsOps) } catch (e) { errors.push(String((e && e.message) || e)) }
-    }
+
     // 失败的写入不上报 notes；错误原样透出，由前端本地化包裹提示。
     // route 随行返回，前端用它渲染 notes 文案（两条路由共用一套说明键）。
-    return { applied: plan.ops.length, route: facts.route, notes: errors.length > 0 ? [] : plan.notes, error: errors.length > 0 ? errors.join('; ') : undefined }
+    return { applied: 1, route: facts.route, notes: errors.length > 0 ? [] : providerNotes.concat(defaultsNotes), error: errors.length > 0 ? errors.join('; ') : undefined }
   }
 
   async function opActivate (args) {
