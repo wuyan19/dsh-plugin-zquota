@@ -323,11 +323,17 @@ export function apply (ctx) {
       try { json = await res.json() } catch (e) { throw new Error(fill(m.badResponse, { status: res.status })) }
       if (!res.ok || !json.success) throw new Error(json.msg || json.error || 'HTTP ' + res.status)
       const limits = (json.data && json.data.limits) || []
-      const tokens = limits.filter(l => l.type === 'TOKENS_LIMIT')
+      // 老套餐计量是 TOKENS_LIMIT，新版套餐（额度制）为 CREDIT_LIMIT；两者字段
+      // 形状与 unit/number 窗口编码完全一致（number===5 → 5 小时窗，其余 → 周窗），
+      // 统一纳入计量；TOKENS 优先、CREDIT 兜底，防御过渡期两者并存时的取值歧义。
+      const meters = [
+        ...limits.filter(l => l.type === 'TOKENS_LIMIT'),
+        ...limits.filter(l => l.type === 'CREDIT_LIMIT'),
+      ]
       a.lastResult = {
         level: (json.data && json.data.level) || '',
-        fiveHour: tokens.find(t => t.number === 5) || null,
-        weekly: tokens.find(t => t.number !== 5) || null,
+        fiveHour: meters.find(t => t.number === 5) || null,
+        weekly: meters.find(t => t.number !== 5) || null,
         monthlyMcp: limits.find(l => l.type === 'TIME_LIMIT') || null,
       }
       a.lastUpdated = Date.now()
